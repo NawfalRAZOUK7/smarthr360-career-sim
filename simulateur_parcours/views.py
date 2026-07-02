@@ -14,23 +14,15 @@ from django.conf import settings
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import inch
-from django.shortcuts import get_object_or_404
-from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_http_methods
-from django.http import JsonResponse
 import json
 from datetime import datetime
 from .services.ml_gap_predictor import get_predictor, logger
-import logging
 # Imports de vos modèles
 from .models import CustomUser, Competence, Langue, Experience, Formation, Poste
-import json
 import requests
 import PyPDF2
-from datetime import datetime
 from .models import (
-    CustomUser, Competence, Langue, Experience,
-    Formation, PlanDeCarriere, PosteCible, CompetencePoste,
+    PlanDeCarriere, PosteCible, CompetencePoste,
     RecommandationFormation,HistoriqueFormation
 )
 from .forms import UserCreationFormCustom, UserUpdateFormCustom
@@ -39,7 +31,6 @@ from django.db import models
 from django.utils import timezone
 from .models import SimulationCarriere  # ← Ajoute ce modèle si pas encore créé
 from .decorators import (
-    role_required,
     permission_required,
     manager_or_rh_required,
     superadmin_required,

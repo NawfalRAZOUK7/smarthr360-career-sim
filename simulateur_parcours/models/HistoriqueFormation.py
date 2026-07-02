@@ -1,5 +1,4 @@
 from django.db import models
-from .trajectoire import Trajectoire
 from .CustomUser import CustomUser
 class HistoriqueFormation(models.Model):
     STATUT_CHOICES = [

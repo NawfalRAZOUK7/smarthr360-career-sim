@@ -1,0 +1,260 @@
+{% extends 'simulateur_parcours/base.html' %}
+
+{% block title %}Gestion des Départements - SmartHR360{% endblock %}
+
+{% block content %}
+    <div class="container-fluid">
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2><i class="bi bi-building"></i> Gestion des Départements</h2>
+                <p class="text-muted">Configuration de la structure organisationnelle</p>
+            </div>
+
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createModal">
+                <i class="bi bi-plus-circle"></i> Créer un Département
+            </button>
+        </div>
+
+        <!-- Statistiques -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card bg-primary text-white">
+                    <div class="card-body">
+                        <h3>{{ stats.total_departements }}</h3>
+                        <p class="mb-0">Départements actifs</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card bg-success text-white">
+                    <div class="card-body">
+                        <h3>{{ stats.total_employes }}</h3>
+                        <p class="mb-0">Employés total</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                        <tr>
+                            <th>Nom du Département</th>
+                            <th>Responsable</th>
+                            <th>Manager</th>
+                            <th>Employés</th>
+                            <th>Actions</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        {% for dept in departements %}
+                            <tr>
+                                <td>
+                                    <strong>{{ dept.nom }}</strong>
+                                </td>
+                                <td>
+                                    <i class="bi bi-person-badge"></i>
+                                    {{ dept.user.get_full_name|default:dept.user.username }}
+                                    <br>
+                                    <small class="text-muted">{{ dept.user.get_role_display }}</small>
+                                </td>
+                                <td>
+                                    {% if dept.manager %}
+                                        <i class="bi bi-person-check"></i> {{ dept.manager }}
+                                    {% else %}
+                                        <span class="text-muted">Non défini</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                <span class="badge bg-primary">
+                                    {{ dept.nb_employes_reel }} employé(s)
+                                </span>
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-primary"
+                                                onclick="modifierDept({{ dept.id }}, '{{ dept.nom }}', '{{ dept.manager }}', {{ dept.user.id }})">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+
+                                        {% if dept.nb_employes_reel == 0 %}
+                                            <button class="btn btn-outline-danger"
+                                                    onclick="supprimerDept({{ dept.id }}, '{{ dept.nom }}')">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        {% else %}
+                                            <button class="btn btn-outline-secondary" disabled
+                                                    title="Département contient {{ dept.nb_employes_reel }} employé(s)">
+                                                <i class="bi bi-lock"></i>
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center py-5">
+                                    <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+                                    <p class="text-muted mt-2">Aucun département créé</p>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Créer -->
+    <div class="modal fade" id="createModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="creer">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title">Créer un Département</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nom du Département *</label>
+                            <input type="text" name="nom" class="form-control" required
+                                   placeholder="Ex: Direction IT, RH, Finance...">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Responsable du Département *</label>
+                            <select name="responsable_id" class="form-select" required>
+                                <option value="">-- Sélectionner un responsable --</option>
+                                {% for resp in responsables_possibles %}
+                                    <option value="{{ resp.id }}">
+                                        {{ resp.get_full_name|default:resp.username }}
+                                        ({{ resp.get_role_display }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <small class="text-muted">
+                                Seuls les Superadmins, RH et Managers peuvent être responsables
+                            </small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Nom du Manager (optionnel)</label>
+                            <input type="text" name="manager" class="form-control"
+                                   placeholder="Ex: Jean Dupont">
+                            <small class="text-muted">Champ texte libre</small>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle"></i> Créer
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Modifier -->
+    <div class="modal fade" id="editModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="modifier">
+                    <input type="hidden" name="departement_id" id="edit_dept_id">
+                    <div class="modal-header bg-warning">
+                        <h5 class="modal-title">Modifier le Département</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Nom du Département *</label>
+                            <input type="text" name="nom" id="edit_nom" class="form-control" required>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Responsable du Département *</label>
+                            <select name="responsable_id" id="edit_responsable" class="form-select" required>
+                                {% for resp in responsables_possibles %}
+                                    <option value="{{ resp.id }}">
+                                        {{ resp.get_full_name|default:resp.username }}
+                                        ({{ resp.get_role_display }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Nom du Manager</label>
+                            <input type="text" name="manager" id="edit_manager" class="form-control">
+                        </div>
+
+                        <div class="alert alert-warning">
+                            <i class="bi bi-exclamation-triangle"></i>
+                            Si vous changez le nom, tous les employés assignés seront mis à jour automatiquement.
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-warning">
+                            <i class="bi bi-save"></i> Modifier
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Supprimer -->
+    <div class="modal fade" id="deleteModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="supprimer">
+                    <input type="hidden" name="departement_id" id="delete_dept_id">
+                    <div class="modal-header bg-danger text-white">
+                        <h5 class="modal-title">Confirmer la suppression</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p>Êtes-vous sûr de vouloir supprimer le département <strong id="delete_nom"></strong> ?</p>
+                        <div class="alert alert-danger">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            <strong>Attention :</strong> Cette action est irréversible !
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-danger">
+                            <i class="bi bi-trash"></i> Supprimer définitivement
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function modifierDept(id, nom, manager, responsableId) {
+            document.getElementById('edit_dept_id').value = id;
+            document.getElementById('edit_nom').value = nom;
+            document.getElementById('edit_manager').value = manager || '';
+            document.getElementById('edit_responsable').value = responsableId;
+            new bootstrap.Modal(document.getElementById('editModal')).show();
+        }
+
+        function supprimerDept(id, nom) {
+            document.getElementById('delete_dept_id').value = id;
+            document.getElementById('delete_nom').textContent = nom;
+            new bootstrap.Modal(document.getElementById('deleteModal')).show();
+        }
+    </script>
+{% endblock %}

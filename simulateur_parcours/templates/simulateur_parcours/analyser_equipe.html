@@ -1,0 +1,1024 @@
+{% extends "simulateur_parcours/base.html" %}
+{% load static %}
+
+{% block title %}Analyse des Compétences de l'Équipe{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .stat-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4edf5 100%);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.1);
+        }
+        .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 30px;
+        }
+        .team-member-card {
+            border-left: 4px solid;
+            transition: transform 0.2s;
+        }
+        .team-member-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .high-gaps {
+            border-left-color: #dc3545;
+        }
+        .medium-gaps {
+            border-left-color: #ffc107;
+        }
+        .low-gaps {
+            border-left-color: #28a745;
+        }
+        .category-card {
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            background-color: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: all 0.2s;
+        }
+        .category-card:hover {
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        .category-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        .progress {
+            height: 8px;
+        }
+        .filter-section {
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 25px;
+        }
+        .badge-gap {
+            font-size: 0.75rem;
+            padding: 0.25rem 0.5rem;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #6c757d;
+        }
+        .empty-state i {
+            font-size: 4rem;
+            margin-bottom: 20px;
+            color: #dee2e6;
+        }
+        .nav-tabs .nav-link {
+            font-weight: 500;
+        }
+        .nav-tabs .nav-link.active {
+            font-weight: 600;
+        }
+        .table-responsive {
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .competence-item {
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .competence-item:last-child {
+            border-bottom: none;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="container-fluid py-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="h3 mb-0 text-gray-800">
+                <i class="fas fa-users me-2"></i>Analyse des Compétences de l'Équipe
+            </h1>
+            <div>
+                <a href="{% url 'cartographie_manager' %}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-1"></i>Retour à la cartographie
+                </a>
+                <button class="btn btn-primary ms-2" onclick="exportAnalysis()">
+                    <i class="fas fa-download me-1"></i>Exporter l'analyse
+                </button>
+            </div>
+        </div>
+
+        <!-- Statistiques globales -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-grow-1">
+                            <div class="stat-value text-primary">{{ stats.total_membres }}</div>
+                            <div class="text-muted">Membres dans l'équipe</div>
+                        </div>
+                        <div class="ms-3">
+                            <i class="fas fa-users fa-2x text-primary opacity-75"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-grow-1">
+                            <div class="stat-value text-info">{{ stats.total_competences }}</div>
+                            <div class="text-muted">Compétences totales</div>
+                        </div>
+                        <div class="ms-3">
+                            <i class="fas fa-cogs fa-2x text-info opacity-75"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-grow-1">
+                            <div class="stat-value text-warning">{{ stats.categories }}</div>
+                            <div class="text-muted">Catégories de compétences</div>
+                        </div>
+                        <div class="ms-3">
+                            <i class="fas fa-layer-group fa-2x text-warning opacity-75"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="d-flex align-items-center">
+                        <div class="flex-grow-1">
+                            <div class="stat-value text-danger">{{ stats.gaps_total }}</div>
+                            <div class="text-muted">Gaps identifiés</div>
+                        </div>
+                        <div class="ms-3">
+                            <i class="fas fa-exclamation-triangle fa-2x text-danger opacity-75"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Onglets d'analyse -->
+        <ul class="nav nav-tabs mb-4" id="analysisTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="categories-tab" data-bs-toggle="tab" data-bs-target="#categories" type="button" role="tab" aria-controls="categories" aria-selected="true">
+                    <i class="fas fa-layer-group me-2"></i>Par Catégorie
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="gaps-tab" data-bs-toggle="tab" data-bs-target="#gaps" type="button" role="tab" aria-controls="gaps" aria-selected="false">
+                    <i class="fas fa-exclamation-triangle me-2"></i>Gaps par Membre
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="charts-tab" data-bs-toggle="tab" data-bs-target="#charts" type="button" role="tab" aria-controls="charts" aria-selected="false">
+                    <i class="fas fa-chart-pie me-2"></i>Graphiques
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="analysisTabsContent">
+            <!-- Onglet Catégories -->
+            <div class="tab-pane fade show active" id="categories" role="tabpanel" aria-labelledby="categories-tab">
+                <!-- Filtres -->
+                <div class="filter-section mb-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-4">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                <input type="text" id="searchCategory" class="form-control" placeholder="Rechercher une catégorie...">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="sortCategories" class="form-select">
+                                <option value="name">Trier par nom</option>
+                                <option value="count">Trier par nombre de compétences</option>
+                                <option value="level">Trier par niveau moyen</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filterByLevel" class="form-select">
+                                <option value="">Tous les niveaux</option>
+                                <option value="low">Niveau faible (&lt; 2.5)</option>
+                                <option value="medium">Niveau moyen (2.5 - 3.5)</option>
+                                <option value="high">Niveau élevé (&gt; 3.5)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button id="resetCategoryFilters" class="btn btn-outline-secondary w-100">
+                                <i class="fas fa-redo me-1"></i>Réinitialiser
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cartes de catégories -->
+                <div class="row" id="categoriesContainer">
+                    {% for categorie, data in competences_par_categorie.items %}
+                        <div class="col-md-6 col-lg-4 mb-4 category-item" data-name="{{ categorie|lower }}" data-count="{{ data.count }}" data-level="{{ data.niveau_moyen }}">
+                            <div class="category-card">
+                                <div class="category-header">
+                                    <h5 class="mb-0">{{ categorie }}</h5>
+                                    <span class="badge bg-primary rounded-pill">{{ data.count }} compétences</span>
+                                </div>
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between mb-1">
+                                        <small class="text-muted">Niveau moyen</small>
+                                        <span class="badge bg-info">{{ data.niveau_moyen }}/5</span>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-bar bg-info" style="width: {{ data.niveau_moyen|mul:20 }}%"></div>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <small class="text-muted">Top compétences:</small>
+                                    <div class="mt-2">
+                                        {% for comp in data.competences|slice:":3" %}
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <span class="small">{{ comp.nom }}</span>
+                                                <span class="badge bg-light text-dark">{{ comp.collaborateur }}</span>
+                                            </div>
+                                        {% endfor %}
+                                        {% if data.competences|length > 3 %}
+                                            <div class="text-center mt-2">
+                                                <button class="btn btn-sm btn-link p-0" onclick="showCategoryDetails('{{ categorie }}')">
+                                                    Voir tout ({{ data.competences|length }}) <i class="fas fa-arrow-right"></i>
+                                                </button>
+                                            </div>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <button class="btn btn-sm btn-outline-primary" onclick="viewCategoryAnalysis('{{ categorie }}')">
+                                        <i class="fas fa-chart-bar me-1"></i>Analyser
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-success" onclick="suggestTrainingForCategory('{{ categorie }}')">
+                                        <i class="fas fa-graduation-cap me-1"></i>Formation
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="col-12">
+                            <div class="empty-state">
+                                <i class="fas fa-folder-open"></i>
+                                <h4>Aucune catégorie de compétence trouvée</h4>
+                                <p>Votre équipe n'a pas encore de compétences enregistrées.</p>
+                                <a href="{% url 'cartographie_manager' %}" class="btn btn-primary">
+                                    <i class="fas fa-arrow-left me-1"></i>Retour à la cartographie
+                                </a>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Onglet Gaps -->
+            <div class="tab-pane fade" id="gaps" role="tabpanel" aria-labelledby="gaps-tab">
+                <!-- Filtres -->
+                <div class="filter-section mb-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-4">
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="fas fa-search"></i></span>
+                                <input type="text" id="searchMember" class="form-control" placeholder="Rechercher un membre...">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="sortMembers" class="form-select">
+                                <option value="name">Trier par nom</option>
+                                <option value="gaps">Trier par nombre de gaps</option>
+                                <option value="critical">Trier par gaps critiques</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <select id="filterByGapLevel" class="form-select">
+                                <option value="">Tous les niveaux de gaps</option>
+                                <option value="high">Gaps élevés (&gt; 5)</option>
+                                <option value="medium">Gaps moyens (3-5)</option>
+                                <option value="low">Gaps faibles (&lt; 3)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button id="resetMemberFilters" class="btn btn-outline-secondary w-100">
+                                <i class="fas fa-redo me-1"></i>Réinitialiser
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cartes des membres avec gaps -->
+                <div class="row" id="membersContainer">
+                    {% for member_data in gaps_par_membre %}
+                        <div class="col-md-6 col-lg-4 mb-4 member-item" data-name="{{ member_data.membre.get_full_name|lower }}" data-gaps="{{ member_data.count }}" data-critical="{{ member_data.critiques }}">
+                            <div class="card team-member-card h-100 {{ 'high-gaps' if member_data.critiques > 3 else 'medium-gaps' if member_data.critiques > 1 else 'low-gaps' }}">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <h6 class="mb-0">{{ member_data.membre.get_full_name }}</h6>
+                                    <span class="badge bg-{{ 'danger' if member_data.critiques > 3 else 'warning' if member_data.critiques > 1 else 'success' }}">
+                                {{ member_data.critiques }} critiques
+                            </span>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <small class="text-muted">Poste</small>
+                                            <span>{{ member_data.membre.poste_actuel }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <div class="d-flex justify-content-between mb-1">
+                                            <small class="text-muted">Total gaps</small>
+                                            <span class="badge bg-info">{{ member_data.count }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <small class="text-muted">Compétences avec gaps:</small>
+                                        <div class="mt-2">
+                                            {% for gap in member_data.gaps|slice:":3" %}
+                                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                                    <span class="small">{{ gap.nom }}</span>
+                                                    <span class="badge badge-gap bg-{{ 'danger' if gap.niveauRequis - gap.niveauActuel >= 3 else 'warning' if gap.niveauRequis - gap.niveauActuel >= 2 else 'success' }}">
+                                            {{ gap.niveauRequis - gap.niveauActuel }}
+                                        </span>
+                                                </div>
+                                            {% endfor %}
+                                            {% if member_data.gaps|length > 3 %}
+                                                <div class="text-center mt-2">
+                                                    <button class="btn btn-sm btn-link p-0" onclick="showMemberGaps({{ member_data.membre.id }})">
+                                                        Voir tout ({{ member_data.gaps|length }}) <i class="fas fa-arrow-right"></i>
+                                                    </button>
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-footer bg-white">
+                                    <div class="d-flex justify-content-between">
+                                        <button class="btn btn-sm btn-outline-primary" onclick="viewMemberAnalysis({{ member_data.membre.id }})">
+                                            <i class="fas fa-user me-1"></i>Voir profil
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-success" onclick="createDevelopmentPlan({{ member_data.membre.id }})">
+                                            <i class="fas fa-route me-1"></i>Plan de développement
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <div class="col-12">
+                            <div class="empty-state">
+                                <i class="fas fa-check-circle"></i>
+                                <h4>Aucun gap identifié</h4>
+                                <p>Félicitations ! Votre équipe ne présente pas de gaps de compétences critiques.</p>
+                                <a href="{% url 'cartographie_manager' %}" class="btn btn-primary">
+                                    <i class="fas fa-arrow-left me-1"></i>Retour à la cartographie
+                                </a>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Onglet Graphiques -->
+            <div class="tab-pane fade" id="charts" role="tabpanel" aria-labelledby="charts-tab">
+                <div class="row">
+                    <div class="col-md-6 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h6 class="m-0 font-weight-bold text-primary">
+                                    <i class="fas fa-chart-pie me-2"></i>Répartition des Compétences par Catégorie
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="categoryPieChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h6 class="m-0 font-weight-bold text-primary">
+                                    <i class="fas fa-chart-bar me-2"></i>Niveau Moyen par Catégorie
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="levelBarChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h6 class="m-0 font-weight-bold text-primary">
+                                    <i class="fas fa-chart-line me-2"></i>Évolution des Gaps par Membre
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="gapsLineChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-white py-3">
+                                <h6 class="m-0 font-weight-bold text-primary">
+                                    <i class="fas fa-chart-area me-2"></i>Distribution des Niveaux de Compétences
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="chart-container">
+                                    <canvas id="levelDistributionChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Détails Catégorie -->
+    <div class="modal fade" id="categoryDetailsModal" tabindex="-1" aria-labelledby="categoryDetailsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="categoryDetailsModalLabel">Détails de la catégorie</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="categoryDetailsContent">
+                        <!-- Contenu dynamique -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                    <button type="button" class="btn btn-primary" id="exportCategoryData">Exporter</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Gaps Membre -->
+    <div class="modal fade" id="memberGapsModal" tabindex="-1" aria-labelledby="memberGapsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="memberGapsModalLabel">Gaps de compétences</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="memberGapsContent">
+                        <!-- Contenu dynamique -->
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+                    <button type="button" class="btn btn-primary" id="createDevelopmentPlanBtn">Créer un plan de développement</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Plan de Développement -->
+    <div class="modal fade" id="developmentPlanModal" tabindex="-1" aria-labelledby="developmentPlanModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="developmentPlanModalLabel">Plan de Développement</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="developmentPlanForm">
+                        <div class="mb-3">
+                            <label for="planTitle" class="form-label">Titre du plan</label>
+                            <input type="text" class="form-control" id="planTitle" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="planDescription" class="form-label">Description</label>
+                            <textarea class="form-control" id="planDescription" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="planObjectives" class="form-label">Objectifs</label>
+                            <textarea class="form-control" id="planObjectives" rows="3"></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label for="planDeadline" class="form-label">Date limite</label>
+                            <input type="date" class="form-control" id="planDeadline" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="planResources" class="form-label">Ressources nécessaires</label>
+                            <textarea class="form-control" id="planResources" rows="2"></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="button" class="btn btn-primary" id="saveDevelopmentPlan">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        // Données pour les graphiques
+        const categories = [{% for categorie, data in competences_par_categorie.items %}'{{ categorie }}'{% if not forloop.last %},{% endif %}{% endfor %}];
+        const categoryCounts = [{% for categorie, data in competences_par_categorie.items %}{{ data.count }}{% if not forloop.last %},{% endif %}{% endfor %}];
+        const categoryLevels = [{% for categorie, data in competences_par_categorie.items %}{{ data.niveau_moyen }}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+        const members = [{% for member_data in gaps_par_membre %}'{{ member_data.membre.get_full_name }}'{% if not forloop.last %},{% endif %}{% endfor %}];
+        const memberGaps = [{% for member_data in gaps_par_membre %}{{ member_data.count }}{% if not forloop.last %},{% endif %}{% endfor %}];
+        const memberCriticalGaps = [{% for member_data in gaps_par_membre %}{{ member_data.critiques }}{% if not forloop.last %},{% endif %}{% endfor %}];
+
+        // Graphique en secteurs (pie chart) pour la répartition des compétences par catégorie
+        const categoryPieCtx = document.getElementById('categoryPieChart').getContext('2d');
+        const categoryPieChart = new Chart(categoryPieCtx, {
+            type: 'pie',
+            data: {
+                labels: categories,
+                datasets: [{
+                    data: categoryCounts,
+                    backgroundColor: [
+                        'rgba(255, 99, 132, 0.7)',
+                        'rgba(54, 162, 235, 0.7)',
+                        'rgba(255, 206, 86, 0.7)',
+                        'rgba(75, 192, 192, 0.7)',
+                        'rgba(153, 102, 255, 0.7)',
+                        'rgba(255, 159, 64, 0.7)'
+                    ],
+                    borderColor: [
+                        'rgba(255, 99, 132, 1)',
+                        'rgba(54, 162, 235, 1)',
+                        'rgba(255, 206, 86, 1)',
+                        'rgba(75, 192, 192, 1)',
+                        'rgba(153, 102, 255, 1)',
+                        'rgba(255, 159, 64, 1)'
+                    ],
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'right'
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const label = context.label || '';
+                                const value = context.raw || 0;
+                                const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                const percentage = Math.round((value / total) * 100);
+                                return `${label}: ${value} (${percentage}%)`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Graphique en barres pour le niveau moyen par catégorie
+        const levelBarCtx = document.getElementById('levelBarChart').getContext('2d');
+        const levelBarChart = new Chart(levelBarCtx, {
+            type: 'bar',
+            data: {
+                labels: categories,
+                datasets: [{
+                    label: 'Niveau moyen',
+                    data: categoryLevels,
+                    backgroundColor: 'rgba(54, 162, 235, 0.7)',
+                    borderColor: 'rgba(54, 162, 235, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 5,
+                        title: {
+                            display: true,
+                            text: 'Niveau moyen'
+                        }
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return `Niveau moyen: ${context.raw}/5`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        // Graphique en lignes pour l'évolution des gaps par membre
+        const gapsLineCtx = document.getElementById('gapsLineChart').getContext('2d');
+        const gapsLineChart = new Chart(gapsLineCtx, {
+            type: 'line',
+            data: {
+                labels: members,
+                datasets: [{
+                    label: 'Gaps totaux',
+                    data: memberGaps,
+                    borderColor: 'rgba(255, 99, 132, 1)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                    tension: 0.1,
+                    fill: true
+                }, {
+                    label: 'Gaps critiques',
+                    data: memberCriticalGaps,
+                    borderColor: 'rgba(255, 206, 86, 1)',
+                    backgroundColor: 'rgba(255, 206, 86, 0.2)',
+                    tension: 0.1,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Nombre de gaps'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Graphique en aires pour la distribution des niveaux de compétences
+        const levelDistributionCtx = document.getElementById('levelDistributionChart').getContext('2d');
+        const levelDistributionChart = new Chart(levelDistributionCtx, {
+            type: 'bar',
+            data: {
+                labels: ['Niveau 1', 'Niveau 2', 'Niveau 3', 'Niveau 4', 'Niveau 5'],
+                datasets: [{
+                    label: 'Nombre de compétences',
+                    data: [12, 19, 15, 25, 8], // Données simulées
+                    backgroundColor: 'rgba(75, 192, 192, 0.7)',
+                    borderColor: 'rgba(75, 192, 192, 1)',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: {
+                            display: true,
+                            text: 'Nombre de compétences'
+                        }
+                    }
+                }
+            }
+        });
+
+        // Fonctionnalités de filtrage pour les catégories
+        document.getElementById('searchCategory').addEventListener('input', filterCategories);
+        document.getElementById('sortCategories').addEventListener('change', sortCategories);
+        document.getElementById('filterByLevel').addEventListener('change', filterCategories);
+        document.getElementById('resetCategoryFilters').addEventListener('click', resetCategoryFilters);
+
+        function filterCategories() {
+            const searchTerm = document.getElementById('searchCategory').value.toLowerCase();
+            const levelFilter = document.getElementById('filterByLevel').value;
+
+            const categoryItems = document.querySelectorAll('.category-item');
+
+            categoryItems.forEach(item => {
+                const name = item.dataset.name;
+                const level = parseFloat(item.dataset.level);
+
+                const matchesSearch = name.includes(searchTerm);
+                const matchesLevel = !levelFilter ||
+                    (levelFilter === 'low' && level < 2.5) ||
+                    (levelFilter === 'medium' && level >= 2.5 && level <= 3.5) ||
+                    (levelFilter === 'high' && level > 3.5);
+
+                if (matchesSearch && matchesLevel) {
+                    item.style.display = '';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        }
+
+        function sortCategories() {
+            const sortBy = document.getElementById('sortCategories').value;
+            const container = document.getElementById('categoriesContainer');
+            const items = Array.from(container.querySelectorAll('.category-item'));
+
+            items.sort((a, b) => {
+                if (sortBy === 'name') {
+                    return a.dataset.name.localeCompare(b.dataset.name);
+                } else if (sortBy === 'count') {
+                    return parseInt(b.dataset.count) - parseInt(a.dataset.count);
+                } else if (sortBy === 'level') {
+                    return parseFloat(b.dataset.level) - parseFloat(a.dataset.level);
+                }
+            });
+
+            // Réorganiser les éléments dans le DOM
+            items.forEach(item => container.appendChild(item));
+        }
+
+        function resetCategoryFilters() {
+            document.getElementById('searchCategory').value = '';
+            document.getElementById('sortCategories').value = 'name';
+            document.getElementById('filterByLevel').value = '';
+            filterCategories();
+        }
+
+        // Fonctionnalités de filtrage pour les membres
+        document.getElementById('searchMember').addEventListener('input', filterMembers);
+        document.getElementById('sortMembers').addEventListener('change', sortMembers);
+        document.getElementById('filterByGapLevel').addEventListener('change', filterMembers);
+        document.getElementById('resetMemberFilters').addEventListener('click', resetMemberFilters);
+
+        function filterMembers() {
+            const searchTerm = document.getElementById('searchMember').value.toLowerCase();
+            const gapLevelFilter = document.getElementById('filterByGapLevel').value;
+
+            const memberItems = document.querySelectorAll('.member-item');
+
+            memberItems.forEach(item => {
+                const name = item.dataset.name;
+                const gaps = parseInt(item.dataset.gaps);
+
+                const matchesSearch = name.includes(searchTerm);
+                const matchesGapLevel = !gapLevelFilter ||
+                    (gapLevelFilter === 'high' && gaps > 5) ||
+                    (gapLevelFilter === 'medium' && gaps >= 3 && gaps <= 5) ||
+                    (gapLevelFilter === 'low' && gaps < 3);
+
+                if (matchesSearch && matchesGapLevel) {
+                    item.style.display = '';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        }
+
+        function sortMembers() {
+            const sortBy = document.getElementById('sortMembers').value;
+            const container = document.getElementById('membersContainer');
+            const items = Array.from(container.querySelectorAll('.member-item'));
+
+            items.sort((a, b) => {
+                if (sortBy === 'name') {
+                    return a.dataset.name.localeCompare(b.dataset.name);
+                } else if (sortBy === 'gaps') {
+                    return parseInt(b.dataset.gaps) - parseInt(a.dataset.gaps);
+                } else if (sortBy === 'critical') {
+                    return parseInt(b.dataset.critical) - parseInt(a.dataset.critical);
+                }
+            });
+
+            // Réorganiser les éléments dans le DOM
+            items.forEach(item => container.appendChild(item));
+        }
+
+        function resetMemberFilters() {
+            document.getElementById('searchMember').value = '';
+            document.getElementById('sortMembers').value = 'name';
+            document.getElementById('filterByGapLevel').value = '';
+            filterMembers();
+        }
+
+        // Fonctions pour les modals
+        function showCategoryDetails(categoryName) {
+            // Récupérer les détails de la catégorie via AJAX
+            fetch(`/api/category/${encodeURIComponent(categoryName)}`)
+                .then(response => response.json())
+                .then(data => {
+                    let content = `
+                    <div class="mb-3">
+                        <h5>${categoryName}</h5>
+                        <p class="text-muted">${data.count} compétences dans cette catégorie</p>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Compétence</th>
+                                    <th>Collaborateur</th>
+                                    <th>Niveau</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                    data.competences.forEach(comp => {
+                        content += `
+                        <tr>
+                            <td>${comp.nom}</td>
+                            <td>${comp.collaborateur}</td>
+                            <td>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar bg-info" style="width: ${comp.niveau * 20}%"></div>
+                                </div>
+                                <small>${comp.niveau}/5</small>
+                            </td>
+                        </tr>
+                    `;
+                    });
+
+                    content += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+
+                    document.getElementById('categoryDetailsContent').innerHTML = content;
+                    document.getElementById('exportCategoryData').onclick = function() {
+                        window.location.href = `/export/category/${encodeURIComponent(categoryName)}`;
+                    };
+
+                    const modal = new bootstrap.Modal(document.getElementById('categoryDetailsModal'));
+                    modal.show();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Une erreur est survenue lors de la récupération des détails de la catégorie.');
+                });
+        }
+
+        function showMemberGaps(memberId) {
+            // Récupérer les gaps du membre via AJAX
+            fetch(`/api/member/${memberId}/gaps`)
+                .then(response => response.json())
+                .then(data => {
+                    let content = `
+                    <div class="mb-3">
+                        <h5>${data.member_name}</h5>
+                        <p class="text-muted">${data.gaps.length} gaps identifiés</p>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Compétence</th>
+                                    <th>Niveau actuel</th>
+                                    <th>Niveau requis</th>
+                                    <th>Écart</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                    data.gaps.forEach(gap => {
+                        const gapValue = gap.niveau_requis - gap.niveau_actuel;
+                        const badgeClass = gapValue >= 3 ? 'danger' : gapValue >= 2 ? 'warning' : 'success';
+
+                        content += `
+                        <tr>
+                            <td>${gap.nom}</td>
+                            <td>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar bg-secondary" style="width: ${gap.niveau_actuel * 20}%"></div>
+                                </div>
+                                <small>${gap.niveau_actuel}/5</small>
+                            </td>
+                            <td>
+                                <div class="progress" style="height: 10px;">
+                                    <div class="progress-bar bg-primary" style="width: ${gap.niveau_requis * 20}%"></div>
+                                </div>
+                                <small>${gap.niveau_requis}/5</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-${badgeClass}">${gapValue} points</span>
+                            </td>
+                        </tr>
+                    `;
+                    });
+
+                    content += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+
+                    document.getElementById('memberGapsContent').innerHTML = content;
+                    document.getElementById('createDevelopmentPlanBtn').onclick = function() {
+                        bootstrap.Modal.getInstance(document.getElementById('memberGapsModal')).hide();
+                        createDevelopmentPlan(memberId);
+                    };
+
+                    const modal = new bootstrap.Modal(document.getElementById('memberGapsModal'));
+                    modal.show();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Une erreur est survenue lors de la récupération des gaps du membre.');
+                });
+        }
+
+        function createDevelopmentPlan(memberId) {
+            // Pré-remplir le formulaire avec des informations par défaut
+            document.getElementById('planTitle').value = `Plan de développement - ${new Date().getFullYear()}`;
+            document.getElementById('planDescription').value = '';
+            document.getElementById('planObjectives').value = '';
+
+            // Définir la date limite à 6 mois dans le futur
+            const deadline = new Date();
+            deadline.setMonth(deadline.getMonth() + 6);
+            document.getElementById('planDeadline').value = deadline.toISOString().split('T')[0];
+
+            document.getElementById('planResources').value = '';
+
+            // Définir l'action du bouton de sauvegarde
+            document.getElementById('saveDevelopmentPlan').onclick = function() {
+                const planData = {
+                    user_id: memberId,
+                    title: document.getElementById('planTitle').value,
+                    description: document.getElementById('planDescription').value,
+                    objectives: document.getElementById('planObjectives').value,
+                    deadline: document.getElementById('planDeadline').value,
+                    resources: document.getElementById('planResources').value
+                };
+
+                // Envoyer les données via AJAX
+                fetch('/api/development-plan', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(planData)
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            alert('Plan de développement créé avec succès!');
+                            bootstrap.Modal.getInstance(document.getElementById('developmentPlanModal')).hide();
+                        } else {
+                            alert('Erreur lors de la création du plan de développement: ' + data.error);
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        alert('Une erreur est survenue lors de la création du plan de développement.');
+                    });
+            };
+
+            const modal = new bootstrap.Modal(document.getElementById('developmentPlanModal'));
+            modal.show();
+        }
+
+        function viewCategoryAnalysis(categoryName) {
+            window.location.href = `/analyse/categorie/${encodeURIComponent(categoryName)}`;
+        }
+
+        function suggestTrainingForCategory(categoryName) {
+            window.location.href = `/formation/suggestion/categorie/${encodeURIComponent(categoryName)}`;
+        }
+
+        function viewMemberAnalysis(memberId) {
+            window.location.href = `/cartographie/collaborateur/${memberId}`;
+        }
+
+        function exportAnalysis() {
+            window.location.href = '/export/equipe/analyse';
+        }
+    </script>
+{% endblock %}

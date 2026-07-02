@@ -1,0 +1,326 @@
+{% extends 'simulateur_parcours/base.html' %}
+{% load static %}
+
+{% block title %}Analyse de Gaps de Compétences{% endblock %}
+
+{% block content %}
+    <div class="container-fluid py-4">
+
+        <!-- En-tête avec informations utilisateur -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h2 class="mb-1">
+                                    <i class="fas fa-chart-line text-primary"></i>
+                                    Analyse de vos Gaps de Compétences
+                                </h2>
+                                <p class="text-muted mb-0">
+                                    <strong>Poste:</strong> {{ poste }} |
+                                    <strong>Domaine:</strong> {{ domaine }}
+                                    {% if ml_active %}
+                                        <span class="badge bg-success ms-2">
+                                    <i class="fas fa-robot"></i> IA Activée
+                                </span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                            <div>
+                                <button class="btn btn-outline-primary" onclick="window.print()">
+                                    <i class="fas fa-print"></i> Imprimer
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Statistiques -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm text-center">
+                    <div class="card-body">
+                        <h3 class="text-primary mb-0">{{ stats.total_gaps }}</h3>
+                        <p class="text-muted small mb-0">Gaps Détectés</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm text-center">
+                    <div class="card-body">
+                        <h3 class="text-danger mb-0">{{ stats.gaps_critiques }}</h3>
+                        <p class="text-muted small mb-0">Critiques</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm text-center">
+                    <div class="card-body">
+                        <h3 class="text-warning mb-0">{{ stats.gaps_moyens }}</h3>
+                        <p class="text-muted small mb-0">Moyens</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm text-center">
+                    <div class="card-body">
+                        <h3 class="text-success mb-0">{{ stats.moyenne_ecart }}</h3>
+                        <p class="text-muted small mb-0">Gap Moyen</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recommandations -->
+        {% if recommandations %}
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="alert alert-{{ recommandations.type }} border-0 shadow-sm">
+                        <div class="d-flex align-items-start">
+                            <div class="flex-grow-1">
+                                <h5 class="alert-heading">
+                                    <i class="fas fa-lightbulb"></i> Recommandations IA
+                                </h5>
+                                <p class="mb-3">{{ recommandations.message }}</p>
+
+                                {% if recommandations.actions %}
+                                    <div class="mt-3">
+                                        <h6>Actions Prioritaires:</h6>
+                                        {% for action in recommandations.actions %}
+                                            <div class="mb-2">
+                                                <strong>{{ action.categorie }}:</strong> {{ action.competences|join:", " }}
+                                                <br>
+                                                <small class="text-muted">
+                                                    <i class="fas fa-arrow-right"></i> {{ action.suggestion }}
+                                                </small>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+        <!-- Filtres -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <label class="form-label fw-bold">Filtrer par Catégorie</label>
+                        <select class="form-select" id="filterCategorie">
+                            <option value="">Toutes les catégories</option>
+                            {% for cat in categories %}
+                                <option value="{{ cat }}">{{ cat }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <label class="form-label fw-bold">Filtrer par Priorité</label>
+                        <select class="form-select" id="filterPriorite">
+                            <option value="">Toutes les priorités</option>
+                            <option value="Critique">Critique</option>
+                            <option value="Moyenne">Moyenne</option>
+                            <option value="Faible">Faible</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tableau des Gaps -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white border-0">
+                        <h5 class="mb-0">
+                            <i class="fas fa-table"></i> Détail des Gaps
+                            <span class="badge bg-secondary ms-2" id="countGaps">{{ gaps|length }}</span>
+                        </h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0" id="gapsTable">
+                                <thead class="table-light">
+                                <tr>
+                                    <th>Compétence</th>
+                                    <th>Catégorie</th>
+                                    <th class="text-center">Niveau Actuel</th>
+                                    <th class="text-center">Niveau Requis</th>
+                                    <th class="text-center">Gap</th>
+                                    <th class="text-center">Priorité</th>
+                                    <th class="text-center">Source</th>
+                                    <th class="text-center">Action</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                {% for gap in gaps %}
+                                    <tr class="gap-row" data-categorie="{{ gap.categorie }}" data-priorite="{{ gap.priorite }}">
+                                        <td>
+                                            <strong>{{ gap.nom }}</strong>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info">{{ gap.categorie }}</span>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="progress" style="height: 25px;">
+                                                <div class="progress-bar bg-primary"
+                                                     role="progressbar"
+                                                     style="width: {{ gap.niveau_actuel}}%"
+                                                     aria-valuenow="{{ gap.niveau_actuel }}"
+                                                     aria-valuemin="0"
+                                                     aria-valuemax="5">
+                                                    {{ gap.niveau_actuel }}/5
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="progress" style="height: 25px;">
+                                                <div class="progress-bar bg-success"
+                                                     role="progressbar"
+                                                     style="width: {{ gap.niveau_requis }}%"
+                                                     aria-valuenow="{{ gap.niveau_requis }}"
+                                                     aria-valuemin="0"
+                                                     aria-valuemax="5">
+                                                    {{ gap.niveau_requis }}/5
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge bg-dark fs-6">{{ gap.gap }}</span>
+                                        </td>
+                                        <td class="text-center">
+                                            {% if gap.priorite == 'Critique' %}
+                                                <span class="badge bg-danger">Critique</span>
+                                            {% elif gap.priorite == 'Moyenne' %}
+                                                <span class="badge bg-warning text-dark">Moyenne</span>
+                                            {% else %}
+                                                <span class="badge bg-success">Faible</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            {% if gap.source == 'ML' %}
+                                                <span class="badge bg-primary" title="Prédiction IA - Confiance: {{ gap.confidence|floatformat:0 }}%">
+                                            <i class="fas fa-robot"></i> IA
+                                        </span>
+                                            {% else %}
+                                                <span class="badge bg-secondary">Manuel</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-center">
+                                            <button class="btn btn-sm btn-outline-primary"
+                                                    onclick="planifierFormation('{{ gap.nom }}', '{{ gap.categorie }}')">
+                                                <i class="fas fa-graduation-cap"></i> Former
+                                            </button>
+                                        </td>
+                                    </tr>
+                                {% empty %}
+                                    <tr>
+                                        <td colspan="8" class="text-center py-5">
+                                            <i class="fas fa-check-circle text-success" style="font-size: 3rem;"></i>
+                                            <p class="mt-3 text-muted">Aucun gap de compétence détecté. Excellent travail !</p>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Informations ML -->
+        {% if ml_active and model_info.status == 'loaded' %}
+            <div class="row mt-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <h6 class="mb-3">
+                                <i class="fas fa-info-circle text-info"></i>
+                                Informations sur le Modèle IA
+                            </h6>
+                            <div class="row g-3">
+                                <div class="col-md-3">
+                                    <small class="text-muted">Version</small>
+                                    <p class="mb-0">{{ model_info.version }}</p>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted">Précision</small>
+                                    <p class="mb-0">{{ model_info.accuracy_priorite|floatformat:1 }}%</p>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted">Domaines Couverts</small>
+                                    <p class="mb-0">{{ model_info.n_domaines }}</p>
+                                </div>
+                                <div class="col-md-3">
+                                    <small class="text-muted">Prédictions ML</small>
+                                    <p class="mb-0">{{ stats.predictions_ml }}/{{ stats.total_gaps }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+
+    </div>
+
+    <script>
+        // Filtrage dynamique
+        document.getElementById('filterCategorie').addEventListener('change', filterTable);
+        document.getElementById('filterPriorite').addEventListener('change', filterTable);
+
+        function filterTable() {
+            const categorieFilter = document.getElementById('filterCategorie').value;
+            const prioriteFilter = document.getElementById('filterPriorite').value;
+            const rows = document.querySelectorAll('.gap-row');
+            let visibleCount = 0;
+
+            rows.forEach(row => {
+                const categorie = row.dataset.categorie;
+                const priorite = row.dataset.priorite;
+
+                const categorieMatch = !categorieFilter || categorie === categorieFilter;
+                const prioriteMatch = !prioriteFilter || priorite === prioriteFilter;
+
+                if (categorieMatch && prioriteMatch) {
+                    row.style.display = '';
+                    visibleCount++;
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+
+            document.getElementById('countGaps').textContent = visibleCount;
+        }
+
+        function planifierFormation(competence, categorie) {
+            // Redirection vers la page de planification de formation
+            alert(`Planification de formation pour: ${competence} (${categorie})`);
+            // window.location.href = '/formations/planifier?competence=' + encodeURIComponent(competence);
+        }
+    </script>
+
+    <style>
+        @media print {
+            .btn, .form-select, .card-header, nav, footer {
+                display: none !important;
+            }
+            .card {
+                border: 1px solid #ddd !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+
+{% endblock %}

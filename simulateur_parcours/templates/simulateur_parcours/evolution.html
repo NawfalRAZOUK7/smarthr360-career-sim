@@ -1,0 +1,38 @@
+{% extends 'simulateur_parcours/base.html' %}
+
+{% block title %}Opportunités d'Évolution - SmartHR360{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-12">
+            <div class="card bg-white">
+                <div class="card-body">
+                    <h2 class="fw-bold mb-4">
+                        <i class="bi bi-trophy-fill text-primary"></i> Opportunités d'Évolution
+                    </h2>
+
+                    <div class="row g-4">
+                        {% for periode, ops in opportunites.items %}
+                            <div class="col-md-4">
+                                <div class="card bg-light h-100">
+                                    <div class="card-body">
+                                        <h5 class="fw-bold">{{ periode|title }}</h5>
+                                        {% if ops %}
+                                            <ul class="list-group list-group-flush">
+                                                {% for op in ops %}
+                                                    <li class="list-group-item">{{ op.nom }}</li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% else %}
+                                            <p class="text-muted">Aucune opportunité pour cette période.</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

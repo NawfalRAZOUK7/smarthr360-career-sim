@@ -1,0 +1,156 @@
+{% extends 'simulateur_parcours/base.html' %}
+
+{% block title %}Gestion des Carrières - Manager - SmartHR360{% endblock %}
+
+{% block content %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <h2 class="text-white">
+                <i class="bi bi-people-fill"></i> Gestion des Carrières de l'Équipe
+            </h2>
+        </div>
+    </div>
+
+    <!-- Statistiques -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-people text-primary" style="font-size: 2.5rem;"></i>
+                    <h3 class="mt-2">{{ equipe.count }}</h3>
+                    <p class="text-muted mb-0">Membres d'Équipe</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-clock-history text-warning" style="font-size: 2.5rem;"></i>
+                    <h3 class="mt-2">{{ plans_a_valider.count }}</h3>
+                    <p class="text-muted mb-0">Plans à Valider</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-center">
+                <div class="card-body">
+                    <i class="bi bi-check-circle text-success" style="font-size: 2.5rem;"></i>
+                    <h3 class="mt-2">0</h3>
+                    <p class="text-muted mb-0">Plans Validés</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Plans à Valider -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-warning">
+                    <h5 class="mb-0">Plans en Attente de Validation</h5>
+                </div>
+                <div class="card-body">
+                    {% if plans_a_valider %}
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                <tr>
+                                    <th>Collaborateur</th>
+                                    <th>Titre du Plan</th>
+                                    <th>Date Création</th>
+                                    <th>Actions</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                {% for plan in plans_a_valider %}
+                                    <tr>
+                                        <td>{{ plan.user.get_full_name }}</td>
+                                        <td>{{ plan.titre|default:"Plan sans titre" }}</td>
+                                        <td>{{ plan.dateCreation|date:"d/m/Y" }}</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-success" onclick="validerPlan({{ plan.id }})">
+                                                <i class="bi bi-check"></i> Valider
+                                            </button>
+                                            <button class="btn btn-sm btn-danger">
+                                                <i class="bi bi-x"></i> Refuser
+                                            </button>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <i class="bi bi-inbox text-muted" style="font-size: 3rem;"></i>
+                            <p class="text-muted mt-3">Aucun plan en attente de validation.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mon Équipe -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Mon Équipe</h5>
+                </div>
+                <div class="card-body">
+                    {% if equipe %}
+                        <div class="row">
+                            {% for membre in equipe %}
+                                <div class="col-md-6 mb-3">
+                                    <div class="card">
+                                        <div class="card-body">
+                                            <h6 class="card-title">{{ membre.get_full_name }}</h6>
+                                            <p class="card-text text-muted small mb-2">
+                                                <i class="bi bi-briefcase"></i> {{ membre.poste_actuel|default:"Poste non défini" }}
+                                            </p>
+                                            <a href="#" class="btn btn-sm btn-outline-primary">
+                                                <i class="bi bi-eye"></i> Voir le Profil
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-4">
+                            <p class="text-muted">Aucun membre dans votre équipe.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        function validerPlan(planId) {
+            if(confirm('Voulez-vous valider ce plan de développement?')) {
+                fetch("{% url 'simulateur_parcours:ajax_valider_plan' %}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify({plan_id: planId})
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if(data.success) {
+                            alert('Plan validé avec succès!');
+                            location.reload();
+                        } else {
+                            alert('Erreur: ' + data.error);
+                        }
+                    });
+            }
+        }
+    </script>
+{% endblock %}
+

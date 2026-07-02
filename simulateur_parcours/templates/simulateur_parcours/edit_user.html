@@ -1,0 +1,165 @@
+<!-- simulateur_parcours/templates/simulateur_parcours/edit_user.html -->
+{% extends 'simulateur_parcours/base.html' %}
+
+{% block title %}Modifier Utilisateur - SmartHR360{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-8 offset-lg-2">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="bi bi-person-fill-gear"></i> Modifier l'Utilisateur
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <!-- Informations utilisateur -->
+                    <div class="alert alert-info mb-4">
+                        <i class="bi bi-info-circle"></i>
+                        <strong>Utilisateur:</strong> {{ user_to_edit.get_full_name }} ({{ user_to_edit.username }})
+                    </div>
+
+                    <form method="post" action="{% url 'edit_user' user_to_edit.id %}">
+                        {% csrf_token %}
+
+                        <!-- Erreurs générales -->
+                        {% if form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ form.non_field_errors }}
+                            </div>
+                        {% endif %}
+
+                        <!-- Informations Personnelles -->
+                        <h5 class="mb-3">
+                            <i class="bi bi-person"></i> Informations Personnelles
+                        </h5>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Prénom *</label>
+                                {{ form.first_name }}
+                                {% if form.first_name.errors %}
+                                    <div class="text-danger small">{{ form.first_name.errors }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Nom *</label>
+                                {{ form.last_name }}
+                                {% if form.last_name.errors %}
+                                    <div class="text-danger small">{{ form.last_name.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Email *</label>
+                            {{ form.email }}
+                            {% if form.email.errors %}
+                                <div class="text-danger small">{{ form.email.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <hr class="my-4">
+
+                        <!-- Informations Professionnelles -->
+                        <h5 class="mb-3">
+                            <i class="bi bi-briefcase"></i> Informations Professionnelles
+                        </h5>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Rôle *</label>
+                                {{ form.role }}
+                                {% if form.role.errors %}
+                                    <div class="text-danger small">{{ form.role.errors }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Matricule</label>
+                                {{ form.matricule }}
+                                {% if form.matricule.errors %}
+                                    <div class="text-danger small">{{ form.matricule.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Département</label>
+                                {{ form.departement }}
+                                {% if form.departement.errors %}
+                                    <div class="text-danger small">{{ form.departement.errors }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Poste Actuel</label>
+                                {{ form.poste_actuel }}
+                                {% if form.poste_actuel.errors %}
+                                    <div class="text-danger small">{{ form.poste_actuel.errors }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Date d'Embauche</label>
+                            {{ form.date_embauche }}
+                            {% if form.date_embauche.errors %}
+                                <div class="text-danger small">{{ form.date_embauche.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Manager</label>
+                            {{ form.manager }}
+                            {% if form.manager.errors %}
+                                <div class="text-danger small">{{ form.manager.errors }}</div>
+                            {% endif %}
+                        </div>
+
+                        <hr class="my-4">
+
+                        <!-- Statut du compte -->
+                        <h5 class="mb-3">
+                            <i class="bi bi-shield-check"></i> Statut du Compte
+                        </h5>
+
+                        <div class="form-check mb-3">
+                            {{ form.is_active_account }}
+                            <label class="form-check-label" for="{{ form.is_active_account.id_for_label }}">
+                                Compte actif
+                            </label>
+                        </div>
+
+                        <!-- Boutons -->
+                        <div class="d-flex justify-content-between mt-4">
+                            <a href="{% url 'superadmin_dashboard' %}" class="btn btn-secondary">
+                                <i class="bi bi-arrow-left"></i> Annuler
+                            </a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-check-circle"></i> Enregistrer les Modifications
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_css %}
+    <style>
+        .form-control, .form-select {
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+        }
+
+        .card {
+            box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+        }
+    </style>
+{% endblock %}

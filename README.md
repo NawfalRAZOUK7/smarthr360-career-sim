@@ -27,8 +27,8 @@ career plans, simulations (with bundled ML models under
 | `POST /api/career/demo-data/reset/` | HR: demo positions |
 
 Business logic lives in `services/` (`skills_gap.py`, `trajectory.py`);
-API views are thin adapters. The legacy template UI (`views.py`) is
-**deprecated** — kept until the platform frontend replaces it.
+API views are thin adapters. The legacy template UI has been REMOVED —
+this is a pure REST microservice; the platform frontend owns all UX.
 
 ## Identity model (transitional)
 
@@ -41,9 +41,9 @@ template UI. In the platform, identity is owned by `smarthr360-auth`:
   `ProjectedUserJWTAuthentication`). Existing ForeignKeys keep working.
 - Role mapping: `ADMIN→superadmin`, `HR→rh`, `MANAGER→manager`,
   `EMPLOYEE→collaborateur`.
-- **Roadmap (v1 milestone "DRF-ification")**: expose the simulator as
-  REST APIs using the projected JWT authentication; retire the local
-  login/session UI (the platform frontend takes over).
+- DRF-ification is COMPLETE: the simulator is exposed as REST APIs
+  with projected JWT authentication; the legacy login/session UI has
+  been removed.
 
 ## Quickstart
 

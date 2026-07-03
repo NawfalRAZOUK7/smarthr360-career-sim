@@ -87,7 +87,6 @@ DATABASES = {
 # Local identity projection of smarthr360-auth users
 AUTH_USER_MODEL = 'simulateur_parcours.CustomUser'
 
-LOGIN_URL = 'simulateur_parcours:login'
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},

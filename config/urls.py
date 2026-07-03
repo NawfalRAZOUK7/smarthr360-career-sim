@@ -17,7 +17,4 @@ urlpatterns = [
 
     # Platform REST APIs (RS256 JWT)
     path('api/career/', include('simulateur_parcours.api.urls')),
-
-    # Legacy template UI of the career simulator
-    path('', include('simulateur_parcours.urls')),
 ]

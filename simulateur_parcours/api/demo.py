@@ -17,33 +17,35 @@ from ..authentication import (
 )
 from ..models import Competence, CompetencePoste, PosteCible
 
-# (position, level, department, [(skill, required_level 0-5, priority)])
+# (position, level, department, [(skill, CODE, required_level 0-5, priority)])
+# Codes are the platform's canonical skill identifiers (= core-hr
+# Skill.code); the demo seed loads the same catalog into core-hr.
 DEMO_POSITIONS = [
     (
         "Lead Developer", "senior", "Engineering",
         [
-            ("Python", 4, "obligatoire"),
-            ("Django", 4, "obligatoire"),
-            ("Kubernetes", 3, "obligatoire"),
-            ("SQL", 3, "recommande"),
-            ("Communication", 3, "recommande"),
+            ("Python", "PY", 4, "obligatoire"),
+            ("Django", "DJ", 4, "obligatoire"),
+            ("Kubernetes", "K8S", 3, "obligatoire"),
+            ("SQL", "SQL", 3, "recommande"),
+            ("Communication", "COMM", 3, "recommande"),
         ],
     ),
     (
         "Data Scientist", "confirme", "Data",
         [
-            ("Python", 4, "obligatoire"),
-            ("Machine Learning", 4, "obligatoire"),
-            ("SQL", 4, "obligatoire"),
-            ("Communication", 2, "optionnel"),
+            ("Python", "PY", 4, "obligatoire"),
+            ("Machine Learning", "ML", 4, "obligatoire"),
+            ("SQL", "SQL", 4, "obligatoire"),
+            ("Communication", "COMM", 2, "optionnel"),
         ],
     ),
     (
         "Engineering Manager", "senior", "Engineering",
         [
-            ("Communication", 5, "obligatoire"),
-            ("Python", 3, "recommande"),
-            ("Project Management", 4, "obligatoire"),
+            ("Communication", "COMM", 5, "obligatoire"),
+            ("Python", "PY", 3, "recommande"),
+            ("Project Management", "PM", 4, "obligatoire"),
         ],
     ),
 ]
@@ -67,10 +69,14 @@ class ResetDemoDataView(APIView):
             position = PosteCible.objects.create(
                 titre=title, niveau=level, departement=department
             )
-            for skill_name, required, priority in requirements:
+            for skill_name, code, required, priority in requirements:
                 competence, _ = Competence.objects.get_or_create(
-                    nom=skill_name, defaults={"categorie": "demo"}
+                    nom=skill_name,
+                    defaults={"categorie": "demo", "code": code},
                 )
+                if competence.code != code:
+                    competence.code = code
+                    competence.save(update_fields=["code"])
                 CompetencePoste.objects.create(
                     poste=position,
                     competence=competence,

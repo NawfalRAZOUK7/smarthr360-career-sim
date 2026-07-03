@@ -51,11 +51,17 @@ def bearer(user_id=7, role="EMPLOYEE", email="dev@corp.com"):
 
 
 CORE_HR_SKILLS = [
-    {"skill": {"name": "Python"}, "level": 4},      # -> local 5
+    {"skill": {"name": "Python"}, "level": 4},      # -> local 5 (name fallback)
     {"skill": {"name": "Django"}, "level": 2},      # -> local 2
 ]
 
 DEMAND = {"kubernetes": {"demand_level": "HIGH"}}
+
+# Same skills but matched by canonical CODE with mismatched display names
+CORE_HR_SKILLS_CODED = [
+    {"skill": {"name": "Python 3 (backend)", "code": "PY"}, "level": 4},
+    {"skill": {"name": "Django Framework", "code": "DJ"}, "level": 2},
+]
 
 
 class SkillsGapAPITests(TestCase):
@@ -106,6 +112,31 @@ class SkillsGapAPITests(TestCase):
         self.assertTrue(body["recommendations"])           # fallback plan
         # identity projection created the local shadow user
         self.assertTrue(CustomUser.objects.filter(id=7).exists())
+
+    @mock.patch("simulateur_parcours.api.views.FutureSkillsClient")
+    @mock.patch("simulateur_parcours.api.views.CoreHRClient")
+    def test_code_based_matching_survives_name_differences(self, MockHR, MockFS):
+        """Shared taxonomy: matching by canonical skill code must work
+        even when core-hr and career-sim display names differ."""
+        MockHR.return_value.get_my_employee_skills.return_value = CORE_HR_SKILLS_CODED
+        MockFS.return_value.get_demand_signals.return_value = {}
+
+        # requirements carry codes; names deliberately differ from core-hr
+        for comp in Competence.objects.all():
+            comp.code = {"Python": "PY", "Django": "DJ", "Kubernetes": "K8S"}[comp.nom]
+            comp.save(update_fields=["code"])
+
+        resp = self.client.get(
+            f"/api/career/skills-gap/?target_position_id={self.target.id}",
+            **bearer(),
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        body = resp.json()
+        met = {s["skill_code"] for s in body["skills_met"]}
+        gap = {g["skill_code"]: g for g in body["skills_gap"]}
+        self.assertIn("PY", met)                    # matched by code, names differ
+        self.assertEqual(gap["DJ"]["gap"], 2)
+        self.assertEqual(gap["K8S"]["current_level"], 0)
 
     @mock.patch("simulateur_parcours.api.views.CoreHRClient")
     def test_core_hr_down_yields_502(self, MockHR):

@@ -5,6 +5,9 @@ from .CustomUser import CustomUser
 class Competence(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, null=True, blank=True)
     nom = models.CharField(max_length=255)
+    # Canonical platform skill code (= core-hr Skill.code). Cross-service
+    # matching uses this; the name is only a display/fallback value.
+    code = models.SlugField(max_length=50, null=True, blank=True, db_index=True)
     categorie = models.CharField(max_length=100)
     niveauActuel = models.IntegerField(default=0)
     niveauRequis = models.IntegerField(default=0)

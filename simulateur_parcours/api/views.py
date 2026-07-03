@@ -21,6 +21,15 @@ from ..models import CompetencePoste, PosteCible, RecommandationFormation
 CORE_HR_LEVEL_TO_LOCAL = {1: 1, 2: 2, 3: 4, 4: 5}
 
 
+def skill_key(code: str | None, name: str | None) -> str:
+    """Canonical matching key: the platform skill code (core-hr
+    Skill.code) when available, else the lowercased name (fallback for
+    data predating the shared taxonomy)."""
+    if code:
+        return f"code:{str(code).strip().upper()}"
+    return f"name:{str(name or '').strip().lower()}"
+
+
 class SkillsGapAPIView(APIView):
     authentication_classes = [ProjectedUserJWTAuthentication]
     permission_classes = [IsAuthenticated]
@@ -62,14 +71,21 @@ class SkillsGapAPIView(APIView):
         gaps, met = [], []
         for req in requirements:
             name = req.competence.nom
-            key = name.strip().lower()
-            current = current_levels.get(key, 0)
+            code = req.competence.code
+            key = skill_key(code, name)
+            # tolerate mixed data: try code key, then name key
+            current = current_levels.get(key)
+            if current is None:
+                current = current_levels.get(skill_key(None, name), 0)
             entry = {
                 "skill": name,
+                "skill_code": code,
                 "required_level": req.niveau_requis,
                 "current_level": current,
                 "priority": req.priorite,
-                "market_demand": self._demand_label(demand.get(key)),
+                "market_demand": self._demand_label(
+                    demand.get(name.strip().lower())
+                ),
             }
             if current >= req.niveau_requis:
                 met.append(entry)
@@ -112,17 +128,21 @@ class SkillsGapAPIView(APIView):
 
     def _current_levels(self, user, core_hr_skills) -> dict[str, int]:
         """Merge core-hr evaluations with locally-declared competencies,
-        keeping the highest known level per skill (0-5 scale)."""
+        keyed by canonical skill code (name fallback), keeping the
+        highest known level per skill (0-5 scale)."""
         levels: dict[str, int] = {}
+
+        def bump(code, name, level):
+            for key in {skill_key(code, name), skill_key(None, name)}:
+                levels[key] = max(levels.get(key, 0), level)
+
         for item in core_hr_skills:
             skill = item.get("skill") or {}
-            name = str(skill.get("name", "")).strip().lower()
             level = CORE_HR_LEVEL_TO_LOCAL.get(item.get("level"), 0)
-            if name:
-                levels[name] = max(levels.get(name, 0), level)
+            if skill.get("name") or skill.get("code"):
+                bump(skill.get("code"), skill.get("name"), level)
         for comp in user.competence_set.all():
-            name = comp.nom.strip().lower()
-            levels[name] = max(levels.get(name, 0), comp.niveauActuel or 0)
+            bump(comp.code, comp.nom, comp.niveauActuel or 0)
         return levels
 
     @staticmethod

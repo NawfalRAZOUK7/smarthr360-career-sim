@@ -18,3 +18,6 @@ requests>=2.31
 
 # Shared platform JWT client (RS256 local verification)
 smarthr360-jwt-auth @ git+https://github.com/NawfalRAZOUK7/smarthr360.git#subdirectory=packages/smarthr360-jwt-auth
+
+# Observability
+django-prometheus>=2.3

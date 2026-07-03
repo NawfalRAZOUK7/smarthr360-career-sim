@@ -106,7 +106,12 @@ def compute_skills_gap(user, target, token: str) -> dict:
             "required_level": req.niveau_requis,
             "current_level": current,
             "priority": req.priorite,
-            "market_demand": _demand_label(demand.get(name.strip().lower())),
+            "market_demand": _demand_label(
+                demand.get(f"code:{(code or '').strip().upper()}")
+                or demand.get(f"name:{name.strip().lower()}")
+                # legacy name-keyed dicts (older mocks/deploys)
+                or demand.get(name.strip().lower())
+            ),
         }
         if current >= req.niveau_requis:
             met.append(entry)

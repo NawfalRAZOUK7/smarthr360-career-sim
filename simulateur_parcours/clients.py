@@ -65,31 +65,46 @@ class FutureSkillsClient:
         self.headers = {"Authorization": f"Bearer {bearer_token}"}
 
     def get_demand_signals(self) -> dict[str, dict]:
-        """Return {skill_name_lower: prediction} market-demand signals.
+        """Return market-demand signals keyed by BOTH canonical skill
+        code ("code:PY") and lowercased name ("name:python").
 
-        Best-effort: an unreachable prediction service must never break
-        the skills-gap response.
+        Prefers the stable /demand/ contract (ADR-007); falls back to
+        the legacy frontend predictions endpoint. Best-effort: an
+        unreachable prediction service never breaks the skills gap.
         """
-        url = f"{self.base}/api/future-skills/frontend/predictions/"
-        try:
-            resp = requests.get(url, headers=self.headers, timeout=DEFAULT_TIMEOUT)
-            if resp.status_code != 200:
-                logger.warning("future-skills returned %s", resp.status_code)
-                return {}
-            payload = resp.json()
-        except (requests.RequestException, ValueError) as exc:
-            logger.warning("future-skills unavailable: %s", exc)
+        signals = self._fetch(f"{self.base}/api/future-skills/demand/")
+        if signals is None:  # stable endpoint absent (older deploys)
+            signals = self._fetch(
+                f"{self.base}/api/future-skills/frontend/predictions/"
+            )
+        if not signals:
             return {}
 
-        data = payload.get("data", payload)
-        if isinstance(data, dict):
-            data = data.get("results", data.get("items", []))
-
-        signals: dict[str, dict] = {}
-        for item in data or []:
+        keyed: dict[str, dict] = {}
+        for item in signals:
+            code = str(item.get("skill_code") or "").strip().upper()
             name = str(
                 item.get("skill_name") or item.get("skill") or item.get("name") or ""
             ).strip().lower()
+            if code:
+                keyed[f"code:{code}"] = item
             if name:
-                signals[name] = item
-        return signals
+                keyed[f"name:{name}"] = item
+        return keyed
+
+    def _fetch(self, url: str) -> list | None:
+        try:
+            resp = requests.get(url, headers=self.headers, timeout=DEFAULT_TIMEOUT)
+            if resp.status_code == 404:
+                return None
+            if resp.status_code != 200:
+                logger.warning("future-skills returned %s", resp.status_code)
+                return []
+            payload = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning("future-skills unavailable: %s", exc)
+            return []
+        data = payload.get("data", payload)
+        if isinstance(data, dict):
+            data = data.get("results", data.get("items", []))
+        return data or []

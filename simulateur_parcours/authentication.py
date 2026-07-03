@@ -49,5 +49,25 @@ class ProjectedUserJWTAuthentication(JWTAuthentication):
         if updates:
             user.save(update_fields=updates)
 
-        user.set_unusable_password() if created else None
+        if created:
+            user.set_unusable_password()
+
+        # Keep the ORIGINAL platform claims available on the projected
+        # user: local `role` uses legacy lowercase values ('rh', ...),
+        # so platform-level checks must use these attributes instead.
+        user.platform_role = token_user.role
+        user.platform_claims = token_user.payload
+
         return (user, token)
+
+
+def has_platform_hr_access(user) -> bool:
+    """HR/Admin check for projected users (platform claims, not the
+    legacy local role field)."""
+    role = getattr(user, "platform_role", None)
+    return bool(
+        getattr(user, "is_superuser", False)
+        or role in ("HR", "ADMIN")
+        # fallback for session-authenticated legacy users
+        or getattr(user, "role", None) in ("rh", "superadmin")
+    )

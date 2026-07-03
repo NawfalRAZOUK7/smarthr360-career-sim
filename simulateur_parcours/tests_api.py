@@ -128,3 +128,47 @@ class SkillsGapAPITests(TestCase):
             ).status_code,
             401,
         )
+
+
+class DemoSeedAPITests(SkillsGapAPITests.__bases__[0]):
+    """Seed endpoint: HR-gated, idempotent, aligned with skills-gap."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._s2 = override_settings(
+            SMARTHR_JWT_AUTH={"PUBLIC_KEY": PUBLIC_PEM, "ISSUER": "smarthr360"}
+        )
+        cls._s2.enable()
+        conf.clear_cache()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._s2.disable()
+        conf.clear_cache()
+        super().tearDownClass()
+
+    def test_seed_is_hr_gated_and_idempotent(self):
+        denied = self.client.post(
+            "/api/career/demo-data/reset/", **bearer(role="EMPLOYEE")
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        first = self.client.post(
+            "/api/career/demo-data/reset/", **bearer(role="HR")
+        )
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(len(first.json()["positions"]), 3)
+
+        second = self.client.post(
+            "/api/career/demo-data/reset/", **bearer(role="HR")
+        )
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(len(second.json()["positions"]), 3)
+
+        # positions usable by the skills-gap endpoint (reset recreates
+        # them, so check ids from the LATEST response)
+        pos_id = second.json()["positions"][0]["id"]
+        from .models import CompetencePoste
+
+        self.assertTrue(CompetencePoste.objects.filter(poste_id=pos_id).exists())

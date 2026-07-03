@@ -1,9 +1,21 @@
 from django.urls import path
 
 from .demo import ResetDemoDataView
-from .views import SkillsGapAPIView
+from .views import (
+    CareerProfileView,
+    PositionDetailView,
+    PositionListView,
+    SimulateAPIView,
+    SimulationHistoryView,
+    SkillsGapAPIView,
+)
 
 urlpatterns = [
+    path("positions/", PositionListView.as_view(), name="career-positions"),
+    path("positions/<int:pk>/", PositionDetailView.as_view(), name="career-position-detail"),
+    path("profile/", CareerProfileView.as_view(), name="career-profile"),
     path("skills-gap/", SkillsGapAPIView.as_view(), name="career-skills-gap"),
+    path("simulate/", SimulateAPIView.as_view(), name="career-simulate"),
+    path("simulations/", SimulationHistoryView.as_view(), name="career-simulations"),
     path("demo-data/reset/", ResetDemoDataView.as_view(), name="career-demo-reset"),
 ]

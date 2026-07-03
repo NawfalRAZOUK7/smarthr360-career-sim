@@ -1,9 +1,16 @@
 """Career-sim REST APIs (platform-auth, cross-service).
 
-Flagship endpoint: **skills gap** — one request that spans the platform:
-identity from smarthr360-auth (RS256 claims), current skills from
-smarthr360-core-hr, market demand from smarthr360_m3_future_skills,
-gap analysis + training recommendations computed here.
+Endpoints:
+  GET  /api/career/positions/            target positions catalog
+  GET  /api/career/positions/<id>/       position + requirements
+  GET  /api/career/profile/              my local career profile
+  GET  /api/career/skills-gap/           cross-service gap analysis
+  POST /api/career/simulate/             trajectory simulation (1/3/5y)
+  GET  /api/career/simulations/          my simulation history
+  POST /api/career/demo-data/reset/      HR: demo positions
+
+Business logic lives in services/ (skills_gap, trajectory); these
+views are thin HTTP adapters over it.
 """
 
 from __future__ import annotations
@@ -14,26 +21,86 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ..authentication import ProjectedUserJWTAuthentication
-from ..clients import CoreHRClient, FutureSkillsClient, ServiceError
-from ..models import CompetencePoste, PosteCible, RecommandationFormation
-
-# core-hr levels are 1..4 (Beginner..Expert); local scale is 0..5
-CORE_HR_LEVEL_TO_LOCAL = {1: 1, 2: 2, 3: 4, 4: 5}
+from ..models import CompetencePoste, PosteCible, SimulationCarriere
+from ..services.skills_gap import ServiceError, compute_skills_gap
+from ..services.trajectory import simulate_trajectory
 
 
-def skill_key(code: str | None, name: str | None) -> str:
-    """Canonical matching key: the platform skill code (core-hr
-    Skill.code) when available, else the lowercased name (fallback for
-    data predating the shared taxonomy)."""
-    if code:
-        return f"code:{str(code).strip().upper()}"
-    return f"name:{str(name or '').strip().lower()}"
-
-
-class SkillsGapAPIView(APIView):
+class BaseCareerAPIView(APIView):
     authentication_classes = [ProjectedUserJWTAuthentication]
     permission_classes = [IsAuthenticated]
 
+
+def _position_payload(position, with_requirements=False) -> dict:
+    data = {
+        "id": position.id,
+        "title": position.titre,
+        "level": position.niveau,
+        "department": position.departement,
+        "description": position.description,
+    }
+    if with_requirements:
+        data["requirements"] = [
+            {
+                "skill": r.competence.nom,
+                "skill_code": r.competence.code,
+                "required_level": r.niveau_requis,
+                "priority": r.priorite,
+            }
+            for r in CompetencePoste.objects.filter(poste=position).select_related(
+                "competence"
+            )
+        ]
+    return data
+
+
+class PositionListView(BaseCareerAPIView):
+    def get(self, request):
+        positions = PosteCible.objects.all().order_by("titre")
+        return Response(
+            {"positions": [_position_payload(p) for p in positions]}
+        )
+
+
+class PositionDetailView(BaseCareerAPIView):
+    def get(self, request, pk):
+        try:
+            position = PosteCible.objects.get(pk=pk)
+        except PosteCible.DoesNotExist:
+            return Response(
+                {"detail": "Position not found."}, status=status.HTTP_404_NOT_FOUND
+            )
+        return Response(_position_payload(position, with_requirements=True))
+
+
+class CareerProfileView(BaseCareerAPIView):
+    """The caller's LOCAL career profile (declared competencies,
+    languages, experiences, trainings). Identity data itself lives in
+    auth/core-hr; this is career-sim's own enrichment layer."""
+
+    def get(self, request):
+        user = request.user
+        return Response(
+            {
+                "user_id": user.id,
+                "competencies": [
+                    {
+                        "name": c.nom,
+                        "code": c.code,
+                        "current_level": c.niveauActuel,
+                        "category": c.categorie,
+                    }
+                    for c in user.competence_set.all()
+                ],
+                "languages": [
+                    str(lang) for lang in user.langue_set.all()
+                ] if hasattr(user, "langue_set") else [],
+                "simulations_count": user.simulations_carriere.count(),
+            }
+        )
+
+
+class SkillsGapAPIView(BaseCareerAPIView):
     def get(self, request):
         target_id = request.query_params.get("target_position_id")
         if not target_id:
@@ -48,140 +115,82 @@ class SkillsGapAPIView(APIView):
                 {"detail": "Target position not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-
-        token = request.auth  # raw bearer token, passed through to siblings
-
-        # 1) Current skills from core-hr (authoritative skill evaluations)
         try:
-            core_hr_skills = CoreHRClient(token).get_my_employee_skills()
+            result = compute_skills_gap(request.user, target, request.auth)
         except ServiceError as exc:
             return Response(
                 {"detail": f"core-hr unavailable: {exc}"},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
-        current_levels = self._current_levels(request.user, core_hr_skills)
+        return Response(result)
 
-        # 2) Market demand signals from future-skills (best-effort)
-        demand = FutureSkillsClient(token).get_demand_signals()
 
-        # 3) Gap analysis against the target position requirements
-        requirements = CompetencePoste.objects.filter(poste=target).select_related(
-            "competence"
+class SimulateAPIView(BaseCareerAPIView):
+    """POST /api/career/simulate/ {target_position_id}
+
+    The Module 2 headline: cross-service gap analysis + explainable
+    trajectory projection (success probability, time-to-readiness,
+    1/3/5-year milestones), persisted as SimulationCarriere.
+    """
+
+    def post(self, request):
+        target_id = request.data.get("target_position_id")
+        if not target_id:
+            return Response(
+                {"detail": "target_position_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            target = PosteCible.objects.get(pk=target_id)
+        except PosteCible.DoesNotExist:
+            return Response(
+                {"detail": "Target position not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            gap_result = compute_skills_gap(request.user, target, request.auth)
+        except ServiceError as exc:
+            return Response(
+                {"detail": f"core-hr unavailable: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        trajectory = simulate_trajectory(request.user, target, gap_result)
+        payload = {**gap_result, "trajectory": trajectory}
+
+        record = SimulationCarriere.objects.create(
+            user=request.user,
+            poste_cible=target,
+            resultats_json={
+                "score_matching": gap_result["readiness_percent"],
+                "success_probability": trajectory["success_probability"],
+                "duree_estimee_totale": f"{trajectory['estimated_years_to_ready']} years",
+                "projections": trajectory["projections"],
+                "skills_gap": gap_result["skills_gap"],
+            },
         )
-        gaps, met = [], []
-        for req in requirements:
-            name = req.competence.nom
-            code = req.competence.code
-            key = skill_key(code, name)
-            # tolerate mixed data: try code key, then name key
-            current = current_levels.get(key)
-            if current is None:
-                current = current_levels.get(skill_key(None, name), 0)
-            entry = {
-                "skill": name,
-                "skill_code": code,
-                "required_level": req.niveau_requis,
-                "current_level": current,
-                "priority": req.priorite,
-                "market_demand": self._demand_label(
-                    demand.get(name.strip().lower())
-                ),
-            }
-            if current >= req.niveau_requis:
-                met.append(entry)
-            else:
-                entry["gap"] = req.niveau_requis - current
-                gaps.append(entry)
+        payload["simulation_id"] = record.id
+        return Response(payload, status=status.HTTP_201_CREATED)
 
-        gaps.sort(key=lambda g: (g["priority"] != "obligatoire", -g["gap"]))
 
-        # 4) Training recommendations for the remaining gaps
-        recommendations = self._recommendations(request.user, target, gaps)
-
-        readiness = round(
-            100 * len(met) / max(len(met) + len(gaps), 1)
-        )
-
+class SimulationHistoryView(BaseCareerAPIView):
+    def get(self, request):
+        sims = request.user.simulations_carriere.select_related("poste_cible")[:20]
         return Response(
             {
-                "target_position": {
-                    "id": target.id,
-                    "title": target.titre,
-                    "level": target.niveau,
-                    "department": target.departement,
-                },
-                "readiness_percent": readiness,
-                "skills_met": met,
-                "skills_gap": gaps,
-                "recommendations": recommendations,
-                "sources": {
-                    "identity": "smarthr360-auth (RS256 claims)",
-                    "current_skills": "smarthr360-core-hr",
-                    "market_demand": "smarthr360_m3_future_skills"
-                    if demand
-                    else "unavailable",
-                },
+                "simulations": [
+                    {
+                        "id": s.id,
+                        "target_position": s.poste_cible.titre,
+                        "date": s.date_simulation.isoformat(),
+                        "score_matching": s.get_score_matching(),
+                        "success_probability": s.resultats_json.get(
+                            "success_probability"
+                        ),
+                        "estimated_duration": s.get_duree_estimee(),
+                    }
+                    for s in sims
+                ]
             }
         )
-
-    # ------------------------------------------------------------------
-
-    def _current_levels(self, user, core_hr_skills) -> dict[str, int]:
-        """Merge core-hr evaluations with locally-declared competencies,
-        keyed by canonical skill code (name fallback), keeping the
-        highest known level per skill (0-5 scale)."""
-        levels: dict[str, int] = {}
-
-        def bump(code, name, level):
-            for key in {skill_key(code, name), skill_key(None, name)}:
-                levels[key] = max(levels.get(key, 0), level)
-
-        for item in core_hr_skills:
-            skill = item.get("skill") or {}
-            level = CORE_HR_LEVEL_TO_LOCAL.get(item.get("level"), 0)
-            if skill.get("name") or skill.get("code"):
-                bump(skill.get("code"), skill.get("name"), level)
-        for comp in user.competence_set.all():
-            bump(comp.code, comp.nom, comp.niveauActuel or 0)
-        return levels
-
-    @staticmethod
-    def _demand_label(signal) -> str | None:
-        if not signal:
-            return None
-        for key in ("demand_level", "prediction", "trend", "label"):
-            if signal.get(key):
-                return str(signal[key])
-        return "predicted"
-
-    @staticmethod
-    def _recommendations(user, target, gaps) -> list[dict]:
-        existing = RecommandationFormation.objects.filter(
-            user=user, poste_cible=target
-        ).order_by("-score_pertinence")[:10]
-        if existing:
-            return [
-                {
-                    "title": r.titre,
-                    "platform": r.plateforme,
-                    "url": r.url,
-                    "level": r.niveau,
-                    "priority": r.priorite,
-                    "targets": r.competences_cibles,
-                }
-                for r in existing
-            ]
-        # Fallback: one generic recommendation per missing mandatory skill
-        return [
-            {
-                "title": f"Training path: {g['skill']} "
-                         f"(level {g['current_level']} → {g['required_level']})",
-                "platform": "internal-catalog",
-                "url": "",
-                "level": target.niveau,
-                "priority": g["priority"],
-                "targets": [g["skill"]],
-            }
-            for g in gaps
-            if g["priority"] == "obligatoire"
-        ]

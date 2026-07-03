@@ -15,6 +15,21 @@ experiences, trainings & recommendations, certifications, mentors,
 career plans, simulations (with bundled ML models under
 `simulateur_parcours/ml_models/`).
 
+## REST API (platform auth)
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/career/positions/` (+`/<id>/`) | target-position catalog with requirements |
+| `GET /api/career/profile/` | caller's local career profile |
+| `GET /api/career/skills-gap/?target_position_id=` | cross-service gap analysis (core-hr + future-skills) |
+| `POST /api/career/simulate/` | **trajectory simulation**: success probability, time-to-readiness, 1/3/5-year milestones (persisted) |
+| `GET /api/career/simulations/` | caller's simulation history |
+| `POST /api/career/demo-data/reset/` | HR: demo positions |
+
+Business logic lives in `services/` (`skills_gap.py`, `trajectory.py`);
+API views are thin adapters. The legacy template UI (`views.py`) is
+**deprecated** — kept until the platform frontend replaces it.
+
 ## Identity model (transitional)
 
 This module was built with its own `CustomUser` and a session-based

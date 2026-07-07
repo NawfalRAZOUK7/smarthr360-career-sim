@@ -14,4 +14,5 @@ from .CompetencePoste import CompetencePoste
 from .SimulationCarriere import SimulationCarriere
 from .RecommandationFormation import RecommandationFormation
 from .HistoriqueFormation import HistoriqueFormation
+from .CareerReadinessHistory import CareerReadinessHistory
 

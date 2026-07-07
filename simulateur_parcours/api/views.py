@@ -20,8 +20,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from smarthr360_integration.history import snapshot_history
+
 from ..authentication import ProjectedUserJWTAuthentication
-from ..models import CompetencePoste, PosteCible, SimulationCarriere
+from ..metrics import record_comparison, record_simulation
+from ..models import (
+    CareerReadinessHistory,
+    CompetencePoste,
+    PosteCible,
+    SimulationCarriere,
+)
+from ..services.comparison import compare_targets, readiness_band
 from ..services.skills_gap import ServiceError, compute_skills_gap
 from ..services.trajectory import simulate_trajectory
 
@@ -171,7 +180,70 @@ class SimulateAPIView(BaseCareerAPIView):
             },
         )
         payload["simulation_id"] = record.id
+
+        # SCD2: track how the user's readiness *band* toward this target evolves
+        # across successive simulations (shared history service, idempotent).
+        band = readiness_band(gap_result["readiness_percent"])
+        snapshot_history(
+            CareerReadinessHistory,
+            owner_filter={
+                "user_id": request.user.id,
+                "poste_cible_id_value": target.id,
+            },
+            snapshot={"band": band},
+            changed_by_user_id=request.user.id,
+            source_system="CAREER_SIM",
+        )
+        record_simulation(band)
+        payload["readiness_band"] = band
         return Response(payload, status=status.HTTP_201_CREATED)
+
+
+class CompareAPIView(BaseCareerAPIView):
+    """POST /api/career/compare/ {target_position_ids: [id, ...]}
+
+    New decision-support feature: rank several target positions by how reachable
+    they are for the current user, reusing the existing cross-service gap and
+    trajectory analysis (no logic duplicated).
+    """
+
+    def post(self, request):
+        ids = request.data.get("target_position_ids")
+        if not isinstance(ids, list) or not ids:
+            return Response(
+                {"detail": "target_position_ids must be a non-empty list."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(ids) > 10:
+            return Response(
+                {"detail": "compare at most 10 positions at once."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        targets = list(PosteCible.objects.filter(pk__in=ids))
+        if not targets:
+            return Response(
+                {"detail": "No matching target positions."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            ranked = compare_targets(request.user, targets, request.auth)
+        except ServiceError as exc:
+            return Response(
+                {"detail": f"core-hr unavailable: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        record_comparison()
+        best = ranked[0] if ranked else None
+        return Response(
+            {
+                "compared": len(ranked),
+                "recommended": best["target_position"] if best else None,
+                "ranking": ranked,
+            }
+        )
 
 
 class SimulationHistoryView(BaseCareerAPIView):

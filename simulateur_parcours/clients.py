@@ -34,13 +34,15 @@ class CoreHRClient:
         self.base = _service_url("CORE_HR_API_URL", "http://core-hr:8000").rstrip("/")
         self.headers = {"Authorization": f"Bearer {bearer_token}"}
 
-    def get_my_employee_skills(self) -> list[dict]:
+    def get_my_employee_skills(self, employee_id: int | None = None) -> list[dict]:
         """Return the caller's skill evaluations from core-hr.
 
         core-hr scopes /employee-skills/ to the requester automatically
         (employees see their own, managers their team, HR everything).
         """
         url = f"{self.base}/api/hr/employee-skills/"
+        if employee_id is not None:
+            url += f"?employee_id={employee_id}"
         try:
             resp = requests.get(url, headers=self.headers, timeout=DEFAULT_TIMEOUT)
         except requests.RequestException as exc:
@@ -52,6 +54,19 @@ class CoreHRClient:
         data = payload.get("data", payload)
         if isinstance(data, dict):
             data = data.get("results", data.get("items", []))
+        return data or []
+
+    def get_employees(self) -> list[dict]:
+        url = f"{self.base}/api/hr/employees/?page_size=200&is_active=true"
+        try:
+            resp = requests.get(url, headers=self.headers, timeout=DEFAULT_TIMEOUT)
+        except requests.RequestException as exc:
+            raise ServiceError(f"core-hr unreachable: {exc}") from exc
+        if resp.status_code != 200:
+            raise ServiceError(f"core-hr returned {resp.status_code}")
+        data = resp.json().get("data", [])
+        if isinstance(data, dict):
+            data = data.get("results", [])
         return data or []
 
 

@@ -86,7 +86,11 @@ def compute_skills_gap(user, target, token: str) -> dict:
     Raises ServiceError when core-hr is unreachable (the caller decides
     the HTTP semantics). future-skills is best-effort enrichment.
     """
-    core_hr_skills = CoreHRClient(token).get_my_employee_skills()
+    # Normal mobility uses the caller-scoped endpoint. Succession evaluates
+    # projected candidate users (which intentionally have no platform_role),
+    # so HR can request that employee explicitly.
+    employee_id = getattr(user, "employee_profile_id", None)
+    core_hr_skills = CoreHRClient(token).get_my_employee_skills(employee_id)
     current_levels = _current_levels(user, core_hr_skills)
     demand = FutureSkillsClient(token).get_demand_signals()
 

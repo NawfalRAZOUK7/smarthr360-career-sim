@@ -41,6 +41,7 @@ def compare_targets(user, targets, token: str) -> list[dict]:
                 "success_probability": trajectory["success_probability"],
                 "estimated_years_to_ready": trajectory["estimated_years_to_ready"],
                 "missing_skills": len(gap.get("skills_gap", [])),
+                "missing_skill_names": [item["skill"] for item in gap.get("skills_gap", [])],
             }
         )
 

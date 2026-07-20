@@ -71,3 +71,8 @@ def has_platform_hr_access(user) -> bool:
         # fallback for session-authenticated legacy users
         or getattr(user, "role", None) in ("rh", "superadmin")
     )
+
+
+def has_platform_manager_access(user) -> bool:
+    role = getattr(user, "platform_role", None)
+    return has_platform_hr_access(user) or role == "MANAGER" or getattr(user, "role", None) == "manager"
